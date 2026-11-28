@@ -12,16 +12,16 @@
 
 # GWAS of survival status: 
 # depends: PLINK for QC, GEMMA for association
-#
+
 # Inputs: 
 # Master.ped + 21.map : raw genotypes (4192 individuals, 65893 SNPs)
 # phenotype data from master_gebvs_13nov.csv
 ### UPDATE LATER WITH COX 
 
 # QC applied sequentially on all 4192 individuals
-# SNP call rate        > 90%  (--geno 0.10)
+# SNP call rate > 90%  (--geno 0.10)
 # Individual call rate > 95%  (--mind 0.05)
-# MAF                  > 0.01 (--maf 0.01)
+# MAF > 0.01 (--maf 0.01)
 
 # run separately for each pool (selected vs wild) to avoid confounding by line
 # kinship computed within each pool
@@ -67,11 +67,10 @@ ${PLINK} --bfile master_raw --geno 0.10 --make-bed --out qc1_geno
 ${PLINK} --bfile qc1_geno   --mind 0.05 --make-bed --out qc2_mind
 ${PLINK} --bfile qc2_mind   --maf 0.01  --make-bed --out master_qc
 
-# missingness / frequency reports on the final set
+# missingness/frequency reports on the final set
 ${PLINK} --bfile master_qc --missing --freq --out master_qc_stats
 
 # print QC summary
-echo "=== QC summary ==="
 echo "raw:   $(wc -l < master_raw.bim) SNPs, $(wc -l < master_raw.fam) individuals"
 echo "geno:  $(wc -l < qc1_geno.bim) SNPs"
 echo "mind:  $(wc -l < qc2_mind.fam) individuals"

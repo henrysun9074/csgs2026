@@ -2,12 +2,10 @@
 
 setwd("/work/hs325/csgs2026")
 
-suppressPackageStartupMessages({
-  library(tidyverse)
-  library(data.table)
-  library(ggrepel)
-  library(patchwork)
-})
+library(tidyverse)
+library(data.table)
+library(ggrepel)
+library(patchwork)
 
 args      <- commandArgs(trailingOnly = TRUE)
 gemma_dir <- if (length(args) >= 1) args[1] else "/work/hs325/csgs2026/gwas_out/gemma"
@@ -15,7 +13,7 @@ out_dir   <- if (length(args) >= 2) args[2] else "/work/hs325/csgs2026/gwas_out/
 p_col     <- if (length(args) >= 3) args[3] else "p_wald"
 
 suggestive <- 1e-5
-n_label    <- 10 # number of top SNPs labelled per run (only those above the suggestive line)
+n_label    <- 10 # number of top SNPs labelled per run 
 
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
@@ -74,12 +72,8 @@ manhattan_plot <- function(df, stats) {
     scale_colour_manual(values = c("0" = "#2C5F8A", "1" = "#8DB3D6"), guide = "none") +
     scale_x_continuous(breaks = axis_df$center, labels = axis_df$chr, expand = c(0.01, 0)) +
     scale_y_continuous(limits = c(0, ymax), expand = c(0, 0)) +
-    labs(title = df$run[1],
-         subtitle = sprintf("%s SNPs | lambda = %.3f | Bonferroni p < %.2e: %d | p < 1e-5: %d",
-                            format(stats$n_snps, big.mark = ","), stats$lambda,
-                            stats$bonf, stats$n_bonf, stats$n_sugg),
-         x = "Chromosome", y = expression(-log[10](italic(p)))) +
-    theme_classic(base_size = 11) +
+    labs(x = "Chromosome", y = expression(-log[10](italic(p)))) +
+    theme_classic(base_size = 12) +
     theme(panel.grid.major.y = element_line(colour = "grey92"),
           plot.subtitle = element_text(size = 9, colour = "grey30"))
 }
