@@ -1,5 +1,6 @@
 *.pptx
 *.csv
+/data/eval/
 /src/logs/
 /gebvs_paul/
 /gwas_out/
