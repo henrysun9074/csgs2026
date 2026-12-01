@@ -48,13 +48,13 @@ declare -A POOL_LINES=(
   [wild]="21DW 22DBW"
 )
 
-# drop MT
+# drop MT markers
 grep -v '^#' "${DATA_DIR}/21.map" > master.map
 
 #!!!!!!!!!!!!!!!!!!!!!!
 # Master.ped has the "T" allele turned into "TRUE" for
-# the 20D4/20N1/21DW/21N2 rows (~813k genotype calls). Checked against
-# 21DW21N2_allSNPs.ped: TRUE -> T is the only difference, so restore "T"
+# the 20D4/20N1/21DW/21N2 rows (~813k genotype calls), probably an artifact of saving 
+# Checked against 21DW21N2_allSNPs.ped: TRUE -> T is the only difference, so restore "T" for all "TRUE"
 awk 'BEGIN { FS = OFS = "\t" } { for (i = 7; i <= NF; i++) if ($i == "TRUE") $i = "T"; print }' \
   "${DATA_DIR}/Master.ped" > master.ped
 
@@ -90,13 +90,12 @@ awk '{print $3}' group_status.txt | sort | uniq -c
 # do GEMMA for both selected and wild groups
 for pool in selected wild; do
   lines="${POOL_LINES[$pool]}"
-  echo "=== GEMMA: ${pool} (${lines}) ==="
 
-  # phenotyped animals in this pool
+  # phenotyped animals in groups
   awk -v L="${lines}" 'BEGIN { n = split(L, a, " "); for (i = 1; i <= n; i++) keep[a[i]] }
                        ($3 in keep) { print $1, $2 }' group_status.txt > "keep_${pool}.txt"
 
-  # reapply MAF within the pool
+  # apply MAF within groups
   ${PLINK} --bfile master_qc --keep "keep_${pool}.txt" --maf 0.01 \
     --make-bed --out "${pool}_qc"
 
@@ -110,7 +109,7 @@ for pool in selected wild; do
 
   echo "${pool}: $(wc -l < ${pool}_qc.fam) animals, $(wc -l < ${pool}_qc.bim) SNPs"
 
-  # kinship (centred GRM) within the pool
+  # kinship matrix within the group
   gemma -bfile "${pool}_qc" -gk 1 -outdir "${GEMMA_DIR}" -o "${pool}_grm"
 
   # LMM
@@ -122,5 +121,3 @@ for pool in selected wild; do
 
   grep -i "pve estimate\|se(pve)" "${GEMMA_DIR}/${pool}_status.log.txt" || true
 done
-
-echo "Done. Results: ${GEMMA_DIR}/*_status.assoc.txt"
