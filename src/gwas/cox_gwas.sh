@@ -21,7 +21,7 @@ set -euo pipefail
 module load Plink/1.90
 module load GEMMA/0.98.5
 
-OUT_DIR="/work/hs325/csgs2026/gwas_out"
+OUT_DIR="/work/hs325/csgs2026/gwas_out/maf05"
 TRAIT="cox"
 PHENO_DIR="/work/hs325/csgs2026/data/pheno"
 cd "${OUT_DIR}"

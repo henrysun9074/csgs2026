@@ -1,8 +1,8 @@
 #!/bin/bash
-#SBATCH --job-name=csgs_gwas_qc
+#SBATCH --job-name=csgs_gwas_qc_maf05
 #SBATCH --partition=schultzlab
-#SBATCH --output=/work/hs325/csgs2026/src/logs/csgs_gwas_qc.out
-#SBATCH --error=/work/hs325/csgs2026/src/logs/csgs_gwas_qc.err
+#SBATCH --output=/work/hs325/csgs2026/src/logs/csgs_gwas_qc_maf05.out
+#SBATCH --error=/work/hs325/csgs2026/src/logs/csgs_gwas_qc_maf05.err
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
@@ -14,14 +14,14 @@
 # QC applied sequentially on all  individuals
 # SNP call rate > 90%  
 # Individual call rate > 95% 
-# MAF > 0.01 
+# MAF > 0.05
 
 set -euo pipefail
 module load Plink/1.90
 
 DATA_DIR="/work/hs325/csgs2026/data/gwas"
 PHENO_CSV="/work/hs325/csgs2026/data/master_gebvs_13nov.csv"
-OUT_DIR="/work/hs325/csgs2026/gwas_out"
+OUT_DIR="/work/hs325/csgs2026/gwas_out/maf05"
 mkdir -p "${OUT_DIR}"
 cd "${OUT_DIR}"
 
@@ -45,7 +45,7 @@ ${PLINK} --ped master.ped --map master.map \
 # QC
 ${PLINK} --bfile master_raw --geno 0.10 --make-bed --out qc1_geno
 ${PLINK} --bfile qc1_geno   --mind 0.05 --make-bed --out qc2_mind
-${PLINK} --bfile qc2_mind   --maf 0.01  --make-bed --out master_qc
+${PLINK} --bfile qc2_mind   --maf 0.05  --make-bed --out master_qc
 
 # missingness/frequency reports on the final set
 ${PLINK} --bfile master_qc --missing --freq --out master_qc_stats
@@ -63,7 +63,7 @@ awk -F',' 'NR > 1 { gsub(/"/, ""); if (!($7 in seen)) { seen[$7]; print $7, $8, 
 awk 'NR == FNR { grp[$1] = $2; st[$1] = $3; next }
      ($2 in st) { print $1, $2, grp[$2], st[$2] }' \
   id_group_status.txt master_qc.fam > group_status.txt
-
+  
 echo "phenotyped animals passing QC: $(wc -l < group_status.txt)"
 awk '{print $3}' group_status.txt | sort | uniq -c
 
