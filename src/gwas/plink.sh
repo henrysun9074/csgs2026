@@ -1,8 +1,8 @@
 #!/bin/bash
-#SBATCH --job-name=csgs_gwas
-#SBATCH --partition=common
-#SBATCH --output=/work/hs325/csgs2026/src/logs/csgs_gwas.out
-#SBATCH --error=/work/hs325/csgs2026/src/logs/csgs_gwas.err
+#SBATCH --job-name=csgs_gwas_qc
+#SBATCH --partition=schultzlab
+#SBATCH --output=/work/hs325/csgs2026/src/logs/csgs_gwas_qc.out
+#SBATCH --error=/work/hs325/csgs2026/src/logs/csgs_gwas_qc.err
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
@@ -10,43 +10,23 @@
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=hs325@duke.edu
 
-# GWAS of survival status: 
-# depends: PLINK for QC, GEMMA for association
-
-# Inputs: 
-# Master.ped + 21.map : raw genotypes (4192 individuals, 65893 SNPs)
-# phenotype data from master_gebvs_13nov.csv
-### UPDATE LATER WITH COX 
-
-# QC applied sequentially on all 4192 individuals
-# SNP call rate > 90%  (--geno 0.10)
-# Individual call rate > 95%  (--mind 0.05)
-# MAF > 0.01 (--maf 0.01)
-
-# run separately for each pool (selected vs wild) to avoid confounding by line
-# kinship computed within each pool
-
-# =============================================================================
+# Genotype QC + group files for the GWAS scripts .csv
+# QC applied sequentially on all  individuals
+# SNP call rate > 90%  
+# Individual call rate > 95% 
+# MAF > 0.01 
 
 set -euo pipefail
 module load Plink/1.90
-module load GEMMA/0.98.5
 
 DATA_DIR="/work/hs325/csgs2026/data/gwas"
 PHENO_CSV="/work/hs325/csgs2026/data/master_gebvs_13nov.csv"
 OUT_DIR="/work/hs325/csgs2026/gwas_out"
-GEMMA_DIR="${OUT_DIR}/gemma"
-mkdir -p "${OUT_DIR}" "${GEMMA_DIR}"
+mkdir -p "${OUT_DIR}"
 cd "${OUT_DIR}"
 
 THREADS=${SLURM_CPUS_PER_TASK:-4}
-export OPENBLAS_NUM_THREADS=${THREADS}
 PLINK="plink --chr-set 10 --allow-no-sex --threads ${THREADS} --memory 28000"
-
-declare -A POOL_LINES=(
-  [selected]="20D4 20N1 21N2 22N9"
-  [wild]="21DW 22DBW"
-)
 
 # drop MT markers
 grep -v '^#' "${DATA_DIR}/21.map" > master.map
@@ -87,37 +67,4 @@ awk 'NR == FNR { grp[$1] = $2; st[$1] = $3; next }
 echo "phenotyped animals passing QC: $(wc -l < group_status.txt)"
 awk '{print $3}' group_status.txt | sort | uniq -c
 
-# do GEMMA for both selected and wild groups
-for pool in selected wild; do
-  lines="${POOL_LINES[$pool]}"
-
-  # phenotyped animals in groups
-  awk -v L="${lines}" 'BEGIN { n = split(L, a, " "); for (i = 1; i <= n; i++) keep[a[i]] }
-                       ($3 in keep) { print $1, $2 }' group_status.txt > "keep_${pool}.txt"
-
-  # apply MAF within groups
-  ${PLINK} --bfile master_qc --keep "keep_${pool}.txt" --maf 0.01 \
-    --make-bed --out "${pool}_qc"
-
-  awk 'NR == FNR { st[$2] = $4; next } { $6 = st[$2]; print }' \
-    group_status.txt "${pool}_qc.fam" > "${pool}_qc.fam.tmp" && mv "${pool}_qc.fam.tmp" "${pool}_qc.fam"
-
-  awk -v L="${lines}" 'BEGIN { n = split(L, a, " ") }
-       NR == FNR { grp[$2] = $3; next }
-       { row = "1"; for (i = 2; i <= n; i++) row = row " " (grp[$2] == a[i] ? 1 : 0); print row }' \
-    group_status.txt "${pool}_qc.fam" > "${pool}_covar.txt"
-
-  echo "${pool}: $(wc -l < ${pool}_qc.fam) animals, $(wc -l < ${pool}_qc.bim) SNPs"
-
-  # kinship matrix within the group
-  gemma -bfile "${pool}_qc" -gk 1 -outdir "${GEMMA_DIR}" -o "${pool}_grm"
-
-  # LMM
-  gemma -bfile "${pool}_qc" \
-    -k "${GEMMA_DIR}/${pool}_grm.cXX.txt" \
-    -c "${pool}_covar.txt" \
-    -lmm 4 -maf 0.01 -miss 0.1 \
-    -outdir "${GEMMA_DIR}" -o "${pool}_status"
-
-  grep -i "pve estimate\|se(pve)" "${GEMMA_DIR}/${pool}_status.log.txt" || true
-done
+# GWAS is run separately after this script
