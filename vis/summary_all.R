@@ -253,3 +253,80 @@ print(as.data.frame(summarise_pool_gain(pool_vs_solo, group, prediction, model_s
 write_csv(corr_tbl,"data/summary_corr_tbl_8nov.csv")
 write.csv(master_cv_repeats,"data/cv_correlations_13nov.csv")
 write.csv(master_gebv,"data/master_gebvs_13nov.csv")
+
+################################################################################
+# Compute Focal-group CV correlation and save (eliminate Simpson's paradox)
+################################################################################
+
+cv_reps <- read.csv("data/cv_correlations_13nov.csv", row.names = 1)
+gebv_13 <- read.csv("data/master_gebvs_13nov.csv", row.names = 1)
+
+focal_pooled <- gebv_13 %>%
+  filter(dataset == "Pooled", in_focal_group) %>%
+  mutate(y = if_else(prediction == "Status", status_01, phenotype_gwas)) %>%
+  group_by(group, prediction, dataset, model_set, Model) %>%
+  summarise(n_focal = sum(!is.na(GEBV) & !is.na(y)),
+            focal_pooled_cor = cor(GEBV, y, use = "complete.obs"),
+            .groups = "drop")
+print(as.data.frame(focal_pooled), row.names = FALSE)
+
+cv_focal <- cv_reps %>%
+  left_join(focal_pooled %>% select(-n_focal),
+            by = c("group", "prediction", "dataset", "model_set", "Model")) %>%
+  mutate(focal_group_correlation = round(if_else(dataset == "Solo", CV_Correlation, focal_pooled_cor), 4)) %>%
+  select(-focal_pooled_cor)
+
+stopifnot(!any(is.na(cv_focal$focal_group_correlation)))
+write_csv(cv_focal, "data/cv_correlations_2dec.csv")
+
+################################################################################
+# Per-repeat focal-group correlation (focal_repeat_correlation)
+################################################################################
+
+r_runs <- tribble(
+  ~group,  ~prediction, ~dataset, ~path,                             ~prefix,
+  "22DBW", "Status",    "Solo",   "gebvs_paul/wildGEBVs/Status",     "22DBW",
+  "22DBW", "Status",    "Pooled", "gebvs_paul/wildGEBVs/Status",     "Wild",
+  "22DBW", "Cox",       "Solo",   "gebvs_paul/wildGEBVs/CoxP",       "22DBWSolo",
+  "22DBW", "Cox",       "Pooled", "gebvs_paul/wildGEBVs/CoxP",       "Wild",
+  "22N9",  "Status",    "Solo",   "gebvs_paul/selectedGEBVs/Status", "22N9",
+  "22N9",  "Status",    "Pooled", "gebvs_paul/selectedGEBVs/Status", "SelectionLines",
+  "22N9",  "Cox",       "Solo",   "gebvs_paul/selectedGEBVs/CoxP",   "22N9",
+  "22N9",  "Cox",       "Pooled", "gebvs_paul/selectedGEBVs/CoxP",   "SelectionLines"
+)
+
+id_group <- gebv_13 %>% distinct(ID, Group)
+
+r_focal_reps <- pmap_df(r_runs, function(group, prediction, dataset, path, prefix) {
+  trad <- read.csv(list.files(path, pattern = paste0("^", prefix, "[A-Za-z]*_TradModels\\.csv$"), full.names = TRUE))
+  stopifnot(nrow(trad) > 0)
+  target <- if (prediction == "Status") "Status" else "CoxP"
+  focal  <- trad %>%
+    select(ID, y = all_of(target)) %>%
+    left_join(id_group, by = "ID") %>%
+    filter(Group == group)
+  models <- sub("_Mean$", "", grep("_Mean$", names(trad), value = TRUE))
+
+  map_df(models, function(m) {
+    f  <- list.files(path, pattern = paste0("^", prefix, "[A-Za-z]*", m, "_CrossVal\\.csv$"), full.names = TRUE)
+    stopifnot(length(f) == 1)
+    cv <- read.csv(f) %>% rename(ID = X) %>% inner_join(focal, by = "ID")
+    gcols <- grep("^gpred(\\.[0-9]+)?$", names(cv), value = TRUE)
+    tibble(group = group, prediction = prediction, dataset = dataset, model_set = "R models",
+           Model = m, Repeat = seq_along(gcols),
+           r_focal = map_dbl(gcols, ~ cor(cv[[.x]], cv$y, use = "complete.obs")),
+           n_focal = nrow(cv))
+  })
+})
+r_focal_reps %>% distinct(group, prediction, dataset, Model, n_focal) %>% as.data.frame() %>% print(row.names = FALSE)
+
+cv_focal <- cv_focal %>%
+  left_join(r_focal_reps %>% select(-n_focal),
+            by = c("group", "prediction", "dataset", "model_set", "Model", "Repeat")) %>%
+  mutate(focal_repeat_correlation = round(case_when(
+    model_set == "R models"                    ~ r_focal,
+    model_set == "ML models" & dataset == "Solo" ~ CV_Correlation,
+    TRUE                                       ~ NA_real_), 4)) %>%
+  select(-r_focal)
+
+write_csv(cv_focal, "data/cv_correlations_2dec.csv")
