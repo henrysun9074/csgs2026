@@ -2,6 +2,7 @@
 *.csv
 /data/eval/
 /src/logs/
+/vis/figs/
 /gebvs_paul/
 /gwas_out/
 *.err

@@ -198,7 +198,7 @@ assumption_check <- function(a, b, trait, comparison, alpha = 0.05) {
   # Levene's test
   long <- data.frame(value = c(x, y),
                      grp = factor(rep(c("U", "D"), c(length(x), length(y)))))
-  lev_p <- leveneTest(value ~ grp, data = long, center = median)$`Pr(>F)`[1]
+  lev_p <- car::leveneTest(value ~ grp, data = long, center = median)$`Pr(>F)`[1]
   
   normal   <- isTRUE(sw_U > alpha) && isTRUE(sw_D > alpha)
   equalvar <- lev_p > alpha
@@ -245,23 +245,100 @@ for (g in list(list(dbwU, "DBW U"), list(dbwD, "DBW D"),
 par(mfrow = c(1, 1))
 
 
-# Plot
-plot_df <- bind_rows(
-  bind_rows(dbwU, dbwD) %>% mutate(comparison = "22DBW"),
-  bind_rows(n9U,  n9D)  %>% mutate(comparison = "22N9")
-) %>%
-  mutate(direction = ifelse(grepl("U$", group), "U", "D"),
-         direction = factor(direction, levels = c("U", "D"))) %>%
-  pivot_longer(c(Height, Weight), names_to = "trait", values_to = "value")
+########################################################## 22N9U vs 22N9D parents
 
-ggplot(plot_df, aes(x = direction, y = value, fill = direction)) +
-  geom_boxplot(outlier.shape = NA, alpha = 0.7, width = 0.6) +
-  geom_jitter(width = 0.15, size = 1.5, alpha = 0.6) +
-  facet_grid(trait ~ comparison, scales = "free_y") +
-  scale_fill_manual(values = c(U = "#4C72B0", D = "#DD8452")) +
-  scale_y_continuous(expand = expansion(mult = c(0.05, 0.2))) +
-  labs(x = NULL, y = NULL) +
-  theme_pubr() +
+n9p_groups <- c("22N9U", "22N9D")
+n9p_oy <- bind_rows(n9U, n9D) %>% mutate(group = factor(group, levels = n9p_groups))
+n9p_se <- n9p_oy %>%
+  group_by(group) %>%
+  summarise(Height_mean = mean(Height, na.rm = TRUE), Height_se = sd(Height, na.rm = TRUE) / sqrt(sum(!is.na(Height))),
+            Weight_mean = mean(Weight, na.rm = TRUE), Weight_se = sd(Weight, na.rm = TRUE) / sqrt(sum(!is.na(Weight))),
+            .groups = "drop")
+n9p_cols  <- setNames(viridisLite::mako(4, begin = 0.25, end = 0.85)[1:2], n9p_groups)
+p_n9p_height_val <- results$p_value[results$comparison == "N9: U vs D" & results$trait == "Height"]
+p_n9p_weight_val <- results$p_value[results$comparison == "N9: U vs D" & results$trait == "Weight"]
+
+p_n9p_height <- ggplot(n9p_oy, aes(group, Height)) +
+  geom_boxplot(aes(fill = group), outlier.shape = NA, alpha = 0.8, width = 0.6) +
+  geom_jitter(width = 0.12, size = 1, alpha = 0.4, colour = "grey20") +
+  geom_errorbar(data = n9p_se,
+                aes(x = group, ymin = Height_mean - Height_se, ymax = Height_mean + Height_se),
+                inherit.aes = FALSE, width = 0.2, linewidth = 0.8) +
+  geom_point(data = n9p_se, aes(x = group, y = Height_mean), inherit.aes = FALSE,
+             shape = 23, size = 3, fill = "white", stroke = 0.9) +
+  geom_signif(comparisons = list(n9p_groups),
+              annotations = paste0("p = ", signif(p_n9p_height_val, 2)),
+              y_position = max(n9p_oy$Height, na.rm = TRUE) * 1.05, tip_length = 0.02, textsize = 4) +
+  expand_limits(y = max(n9p_oy$Height, na.rm = TRUE) * 1.12) +
+  scale_fill_manual(values = n9p_cols) +
+  labs(x = NULL, y = "Height (mm)") +
+  theme_classic(base_size = 12) +
   theme(legend.position = "none")
 
-ggsave("height_weight_UvsD.png", width = 7, height = 6, dpi = 300)
+p_n9p_weight <- ggplot(n9p_oy, aes(group, Weight)) +
+  geom_boxplot(aes(fill = group), outlier.shape = NA, alpha = 0.8, width = 0.6) +
+  geom_jitter(width = 0.12, size = 1, alpha = 0.4, colour = "grey20") +
+  geom_errorbar(data = n9p_se,
+                aes(x = group, ymin = Weight_mean - Weight_se, ymax = Weight_mean + Weight_se),
+                inherit.aes = FALSE, width = 0.2, linewidth = 0.8) +
+  geom_point(data = n9p_se, aes(x = group, y = Weight_mean), inherit.aes = FALSE,
+             shape = 23, size = 3, fill = "white", stroke = 0.9) +
+  geom_signif(comparisons = list(n9p_groups),
+              annotations = paste0("p = ", signif(p_n9p_weight_val, 2)),
+              y_position = max(n9p_oy$Weight, na.rm = TRUE) * 1.05, tip_length = 0.02, textsize = 4) +
+  expand_limits(y = max(n9p_oy$Weight, na.rm = TRUE) * 1.12) +
+  scale_fill_manual(values = n9p_cols) +
+  labs(x = NULL, y = "Whole wet weight (g)") +
+  theme_classic(base_size = 12) +
+  theme(legend.position = "none")
+
+########################################################## 22DBWU vs 22DBWD parents
+
+dbwp_groups <- c("22DBWU", "22DBWD")
+dbwp_oy <- bind_rows(dbwU, dbwD) %>% mutate(group = factor(group, levels = dbwp_groups))
+dbwp_se <- dbwp_oy %>%
+  group_by(group) %>%
+  summarise(Height_mean = mean(Height, na.rm = TRUE), Height_se = sd(Height, na.rm = TRUE) / sqrt(sum(!is.na(Height))),
+            Weight_mean = mean(Weight, na.rm = TRUE), Weight_se = sd(Weight, na.rm = TRUE) / sqrt(sum(!is.na(Weight))),
+            .groups = "drop")
+dbwp_cols <- setNames(viridisLite::mako(4, begin = 0.25, end = 0.85)[3:4], dbwp_groups)
+p_dbwp_height_val <- results$p_value[results$comparison == "DBW: U vs D" & results$trait == "Height"]
+p_dbwp_weight_val <- results$p_value[results$comparison == "DBW: U vs D" & results$trait == "Weight"]
+
+p_dbwp_height <- ggplot(dbwp_oy, aes(group, Height)) +
+  geom_boxplot(aes(fill = group), outlier.shape = NA, alpha = 0.8, width = 0.6) +
+  geom_jitter(width = 0.12, size = 1, alpha = 0.4, colour = "grey20") +
+  geom_errorbar(data = dbwp_se,
+                aes(x = group, ymin = Height_mean - Height_se, ymax = Height_mean + Height_se),
+                inherit.aes = FALSE, width = 0.2, linewidth = 0.8) +
+  geom_point(data = dbwp_se, aes(x = group, y = Height_mean), inherit.aes = FALSE,
+             shape = 23, size = 3, fill = "white", stroke = 0.9) +
+  geom_signif(comparisons = list(dbwp_groups),
+              annotations = paste0("p = ", signif(p_dbwp_height_val, 2)),
+              y_position = max(dbwp_oy$Height, na.rm = TRUE) * 1.05, tip_length = 0.02, textsize = 4) +
+  expand_limits(y = max(dbwp_oy$Height, na.rm = TRUE) * 1.12) +
+  scale_fill_manual(values = dbwp_cols) +
+  labs(x = NULL, y = "Height (mm)") +
+  theme_classic(base_size = 12) +
+  theme(legend.position = "none")
+
+p_dbwp_weight <- ggplot(dbwp_oy, aes(group, Weight)) +
+  geom_boxplot(aes(fill = group), outlier.shape = NA, alpha = 0.8, width = 0.6) +
+  geom_jitter(width = 0.12, size = 1, alpha = 0.4, colour = "grey20") +
+  geom_errorbar(data = dbwp_se,
+                aes(x = group, ymin = Weight_mean - Weight_se, ymax = Weight_mean + Weight_se),
+                inherit.aes = FALSE, width = 0.2, linewidth = 0.8) +
+  geom_point(data = dbwp_se, aes(x = group, y = Weight_mean), inherit.aes = FALSE,
+             shape = 23, size = 3, fill = "white", stroke = 0.9) +
+  geom_signif(comparisons = list(dbwp_groups),
+              annotations = paste0("p = ", signif(p_dbwp_weight_val, 2)),
+              y_position = max(dbwp_oy$Weight, na.rm = TRUE) * 1.05, tip_length = 0.02, textsize = 4) +
+  expand_limits(y = max(dbwp_oy$Weight, na.rm = TRUE) * 1.12) +
+  scale_fill_manual(values = dbwp_cols) +
+  labs(x = NULL, y = "Whole wet weight (g)") +
+  theme_classic(base_size = 12) +
+  theme(legend.position = "none")
+
+p_parents_UvsD <- plot_grid(p_n9p_height, p_n9p_weight, p_dbwp_height, p_dbwp_weight,
+                            nrow = 2, labels = "AUTO")
+p_parents_UvsD

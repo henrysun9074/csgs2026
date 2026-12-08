@@ -20,8 +20,8 @@ wild_21dw_cox_metrics <- read.csv(file.path(wild_data_dir, "csgs_predCoxP_corr",
   mutate(Dataset = "21dw_cox", Prediction = "cox")
 
 # phenotype data
-selall_pheno  <- read.csv("data/selectedlines/pheno/sel_all_pheno.csv")
-wildall_pheno <- read.csv("data/wildlines/pheno/wild_all_pheno.csv")
+selall_pheno  <- read.csv("data/pheno/SelectedLines_Phenotypes_V1.csv") %>% select(SampleID, Group, status_01)
+wildall_pheno <- read.csv("data/pheno/Wild_(Both)_Phenotypes_V1.csv") %>% select(SampleID, Group, status_01)
 
 metrics_all <- bind_rows(
   sel_21n2_status_metrics, sel_21n2_cox_metrics, 
