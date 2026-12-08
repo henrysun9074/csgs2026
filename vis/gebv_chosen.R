@@ -1,5 +1,6 @@
 library(tidyverse)
 library(readxl)
+library(car)
 
 available <- read_excel("data/spawn/LiveOystersWithTags.xlsx")
 chosen <- read.csv("data/spawn/OystersUsedJun17.csv")

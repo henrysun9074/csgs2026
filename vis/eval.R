@@ -175,3 +175,93 @@ p_dbw_wwt <- ggplot(dbw_oy, aes(Group, Wwt.)) +
   theme(legend.position = "none")
 
 plot_grid(p_dbw_height, p_dbw_wwt, nrow = 1, labels = "AUTO")
+
+########################################################## compare
+
+df <- read.csv("data/spawn/chosen_oysters.csv")
+
+dbwU <- df %>% filter(group == "22DBWU")
+dbwD <- df %>% filter(group == "22DBWD")
+
+n9U <- df %>% filter(group == "22N9U")
+n9D <- df %>% filter(group == "22N9D")
+
+# compare groups with parametric and nonparametric test
+assumption_check <- function(a, b, trait, comparison, alpha = 0.05) {
+  x <- na.omit(a[[trait]])
+  y <- na.omit(b[[trait]])
+  
+  # Shapiro-Wilk
+  sw_U <- if (length(x) >= 3) shapiro.test(x)$p.value else NA
+  sw_D <- if (length(y) >= 3) shapiro.test(y)$p.value else NA
+  
+  # Levene's test
+  long <- data.frame(value = c(x, y),
+                     grp = factor(rep(c("U", "D"), c(length(x), length(y)))))
+  lev_p <- leveneTest(value ~ grp, data = long, center = median)$`Pr(>F)`[1]
+  
+  normal   <- isTRUE(sw_U > alpha) && isTRUE(sw_D > alpha)
+  equalvar <- lev_p > alpha
+  
+  # Choose and run the test
+  if (normal && equalvar) {
+    test <- "Student t-test"
+    p <- t.test(x, y, var.equal = TRUE)$p.value
+  } else if (normal && !equalvar) {
+    test <- "Welch t-test"
+    p <- t.test(x, y, var.equal = FALSE)$p.value
+  } else {
+    test <- "Wilcoxon rank-sum"
+    p <- wilcox.test(x, y, exact = FALSE)$p.value
+  }
+  
+  data.frame(comparison, trait,
+             n_U = length(x), n_D = length(y),
+             shapiro_U = sw_U, shapiro_D = sw_D,
+             levene_p = lev_p,
+             normal = normal, equal_var = equalvar,
+             test_used = test, p_value = p)
+}
+
+results <- bind_rows(
+  assumption_check(dbwU, dbwD, "Height", "DBW: U vs D"),
+  assumption_check(dbwU, dbwD, "Weight", "DBW: U vs D"),
+  assumption_check(n9U,  n9D,  "Height", "N9: U vs D"),
+  assumption_check(n9U,  n9D,  "Weight", "N9: U vs D")
+) %>%
+  mutate(p_adj_BH = p.adjust(p_value, method = "BH"))
+
+print(results, digits = 3)
+
+# Q-Q plots to eyeball normality alongside Shapiro-Wilk
+par(mfrow = c(2, 4))
+for (g in list(list(dbwU, "DBW U"), list(dbwD, "DBW D"),
+               list(n9U, "N9 U"),   list(n9D, "N9 D"))) {
+  for (tr in c("Height", "Weight")) {
+    v <- na.omit(g[[1]][[tr]])
+    qqnorm(v, main = paste(g[[2]], tr)); qqline(v, col = "red")
+  }
+}
+par(mfrow = c(1, 1))
+
+
+# Plot
+plot_df <- bind_rows(
+  bind_rows(dbwU, dbwD) %>% mutate(comparison = "22DBW"),
+  bind_rows(n9U,  n9D)  %>% mutate(comparison = "22N9")
+) %>%
+  mutate(direction = ifelse(grepl("U$", group), "U", "D"),
+         direction = factor(direction, levels = c("U", "D"))) %>%
+  pivot_longer(c(Height, Weight), names_to = "trait", values_to = "value")
+
+ggplot(plot_df, aes(x = direction, y = value, fill = direction)) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.7, width = 0.6) +
+  geom_jitter(width = 0.15, size = 1.5, alpha = 0.6) +
+  facet_grid(trait ~ comparison, scales = "free_y") +
+  scale_fill_manual(values = c(U = "#4C72B0", D = "#DD8452")) +
+  scale_y_continuous(expand = expansion(mult = c(0.05, 0.2))) +
+  labs(x = NULL, y = NULL) +
+  theme_pubr() +
+  theme(legend.position = "none")
+
+ggsave("height_weight_UvsD.png", width = 7, height = 6, dpi = 300)
